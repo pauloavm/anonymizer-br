@@ -1,7 +1,16 @@
 name: Instalador Windows
 
 on:
-  workflow_dispatch:        # gera o instalador como artefato, sem publicar
+  workflow_dispatch:        # manual: gera o instalador; com "publicar" também cria a Release
+    inputs:
+      publicar:
+        description: "Publicar uma Release com o instalador?"
+        type: boolean
+        default: false
+      versao:
+        description: "Versão da Release (ex.: v0.1.0)"
+        type: string
+        default: "v0.1.0"
   push:
     tags: ["v*"]            # tag vX.Y.Z publica uma Release com o instalador
 
@@ -47,10 +56,12 @@ jobs:
             target/release/bundle/SHA256SUMS.txt
 
       - name: Publicar Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publicar
         uses: softprops/action-gh-release@v2
         with:
-          name: Anonimizador BR ${{ github.ref_name }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.versao }}
+          target_commitish: ${{ github.sha }}
+          name: Anonimizador BR ${{ github.ref_type == 'tag' && github.ref_name || inputs.versao }}
           generate_release_notes: true
           body: |
             ## Como instalar (Windows 10/11, 64 bits)

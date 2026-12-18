@@ -113,8 +113,11 @@ git push origin v0.2.0
 ```
 
 O workflow [Instalador Windows](.github/workflows/build-windows.yml) roda os testes, monta o instalador e
-cria a Release com o `.exe`, o `.msi` e o `SHA256SUMS.txt`. Também dá para rodá-lo manualmente
-(*Actions > Instalador Windows > Run workflow*) para gerar o instalador como artefato, sem publicar.
+cria a Release com o `.exe`, o `.msi` e o `SHA256SUMS.txt`.
+
+Também dá para rodá-lo manualmente em *Actions > Instalador Windows > Run workflow*. Marque **Publicar uma
+Release** e informe a versão (por exemplo, `v0.2.0`) para publicar sem criar a tag à mão. Sem marcar,
+ele só gera o instalador como artefato do build.
 
 ## Contribuir
 
