@@ -1,6 +1,0 @@
-target/
-node_modules/
-src-tauri/gen/
-src-tauri/resources/python-runtime/*
-!src-tauri/resources/python-runtime/.gitkeep
-*.anonimizado.*
