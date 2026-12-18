@@ -37,7 +37,16 @@ jobs:
         working-directory: src-tauri
 
       - name: Instalador (.exe NSIS e .msi)
-        run: npx --yes @tauri-apps/cli@2 build
+        shell: pwsh
+        # até 3 tentativas: o Tauri baixa o NSIS/WiX e a rede do runner às vezes falha
+        run: |
+          for ($i = 1; $i -le 3; $i++) {
+            npx --yes @tauri-apps/cli@2 build
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Host "Tentativa $i falhou; tentando de novo..."
+            Start-Sleep -Seconds (10 * $i)
+          }
+          exit 1
         working-directory: src-tauri
 
       - name: Checksums SHA-256
