@@ -1,7 +1,10 @@
 [package]
 name = "anonimizador-br"
+description = "Anonimizador BR: anonimiza planilhas, CSV, JSON e textos, offline"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
+repository = "https://github.com/pauloavm/anonymizer-br"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
