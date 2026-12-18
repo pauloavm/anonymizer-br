@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Anonimizador BR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f4f6f9; --card:#fff; --ink:#1b2430; --mut:#667085; --line:#e3e8ef; --brand:#1d4f91; --brand2:#e8f0fb; --ok:#127a43; --warn:#9a5b00; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--brand); color:#fff; padding:14px 24px; display:flex; align-items:center; gap:14px; }
+  header h1 { font-size:18px; margin:0; font-weight:650; }
+  header span { opacity:.8; font-size:13px; }
+  main { max-width:1180px; margin:0 auto; padding:20px 24px 80px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  select, input[type=number] { font:inherit; padding:5px 7px; border:1px solid var(--line); border-radius:6px; background:#fff; max-width:100%; }
+  .file { font-weight:600; word-break:break-all; }
+  .mut { color:var(--mut); font-size:13px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:10px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.keep td { background:#fafbfc; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:99px; background:var(--brand2); color:var(--brand); margin-top:4px; }
+  .tag.num { background:#eaf6ee; color:var(--ok); }
+  .sample { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:340px; }
+  .sample.old { color:var(--mut); }
+  .sample.new { color:var(--ok); }
+  .arrow { color:var(--mut); }
+  .err { color:var(--bad); }
+  .okmsg { color:var(--ok); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px; }
+  label.f { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  .bar { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--line); padding:12px 24px; display:flex; gap:14px; align-items:center; justify-content:space-between; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:26px; text-align:center; color:var(--mut); }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Anonimizador BR</h1>
+  <span>Troca dados reais por valores falsos. Tudo no seu computador, sem internet. O arquivo original nunca é alterado.</span>
+</header>
+<main>
+  <section class="card" id="pick">
+    <div class="drop">
+      <div style="margin-bottom:10px">CSV, Excel (xlsx/xls), JSON, JSONL, Markdown ou texto</div>
+      <button class="primary" id="btnOpen">Escolher arquivo…</button>
+    </div>
+    <div id="status" class="mut" style="margin-top:10px"></div>
+  </section>
+
+  <div id="work" class="hidden">
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <div><div class="file" id="fname"></div><div class="mut" id="fmeta"></div></div>
+        <button id="btnOther">Trocar arquivo</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <b>Opções</b>
+      <div class="grid" style="margin-top:10px">
+        <label class="f">Variação mínima dos valores numéricos (%)
+          <input type="number" id="minPct" value="0.3" min="0" max="50" step="0.1"></label>
+        <label class="f">Variação máxima dos valores numéricos (%)
+          <input type="number" id="maxPct" value="4" min="0" max="50" step="0.1"></label>
+        <label class="f">Reconhecer nomes em texto livre (Python)
+          <span><input type="checkbox" id="usePy"> <span class="mut" id="pyMsg">verificando…</span></span></label>
+      </div>
+      <div class="mut" style="margin-top:8px">Ex.: R$ 758,54 vira R$ 755,85. O sinal (negativo continua negativo), as casas decimais e o formato (vírgula ou ponto) são mantidos.</div>
+    </section>
+
+    <section class="card">
+      <b>Campos encontrados</b>
+      <div class="mut" style="margin:4px 0 10px">Revise a sugestão de cada campo antes de gerar o arquivo.</div>
+      <table>
+        <thead><tr><th>Campo</th><th>Tipo</th><th>O que fazer</th><th>Formato do número</th><th>Antes → depois</th></tr></thead>
+        <tbody id="fields"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+
+<div class="bar hidden" id="bar">
+  <div id="result" class="mut"></div>
+  <button class="primary" id="btnRun">Gerar arquivo anonimizado</button>
+</div>
+
+<script>
+const T = window.__TAURI__;
+const MOCK = !T;
+const invoke = MOCK ? mockInvoke : T.core.invoke;
+
+const CATS = { name:'Nome', cpf:'CPF', cnpj:'CNPJ', rg:'RG', email:'E-mail', phone:'Telefone', cep:'CEP', address:'Endereço',
+  birth_date:'Data de nascimento', card:'Cartão', ip:'IP', money:'Valor numérico', other:'Outro' };
+const ACTIONS = { keep:'Manter como está', fake:'Trocar por valor falso', mask:'Mascarar (****)', hash:'Código irreversível', numbers:'Variar o número' };
+const LOCALES = { '':'Automático', Br:'Vírgula decimal (1.234,56)', Us:'Ponto decimal (1,234.56)' };
+
+let path = null, analysis = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const opts = (obj, sel) => Object.entries(obj).map(([k,v]) => `<option value="${k}" ${k===sel?'selected':''}>${v}</option>`).join('');
+
+function setStatus(msg, cls='') { $('status').className = 'mut ' + cls; $('status').textContent = msg; }
+
+async function pickFile() {
+  if (MOCK) return '/exemplo/clientes.csv';
+  return await T.dialog.open({ multiple:false, filters:[{ name:'Dados', extensions:['csv','tsv','xlsx','xls','xlsm','ods','json','jsonl','ndjson','md','txt'] }] });
+}
+
+async function load(p) {
+  path = p; setStatus('Lendo o arquivo…');
+  try {
+    analysis = await invoke('analyze_file', { path, usePython: $('usePy').checked });
+  } catch (e) { setStatus(String(e), 'err'); return; }
+  setStatus('');
+  $('pick').classList.add('hidden'); $('work').classList.remove('hidden'); $('bar').classList.remove('hidden');
+  $('fname').textContent = path.split(/[\\/]/).pop();
+  $('fmeta').textContent = `${analysis.rows} linhas · ${analysis.fields.length} campos`;
+  $('result').textContent = '';
+  renderFields();
+}
+
+function renderFields() {
+  $('fields').innerHTML = analysis.fields.map((f, i) => {
+    const isNum = f.category === 'money';
+    return `<tr class="${f.action==='keep'?'keep':''}" data-i="${i}">
+      <td><b>${esc(f.name)}</b>${f.sheet?`<div class="mut">aba ${esc(f.sheet)}</div>`:''}<div class="mut">${f.count} valores</div></td>
+      <td><select data-k="category">${opts(CATS, f.category)}</select><div class="mut">${esc(f.reason)}</div></td>
+      <td><select data-k="action">${opts(ACTIONS, f.action)}</select></td>
+      <td><select data-k="locale">${opts(LOCALES, f.locale||'')}</select></td>
+      <td class="pv">${previewHtml(f)}</td></tr>`;
+  }).join('');
+  document.querySelectorAll('#fields select').forEach(s => s.onchange = onChange);
+}
+
+function previewHtml(f) {
+  if (!f.samples.length) return '<span class="mut">sem valores</span>';
+  return f.samples.map((s, j) => `<div class="sample" title="${esc(s)}"><span class="old">${esc(s)}</span> <span class="arrow">→</span> <span class="new">${esc(f.previews[j] ?? '')}</span></div>`).join('');
+}
+
+async function onChange(ev) {
+  const tr = ev.target.closest('tr'), f = analysis.fields[+tr.dataset.i], k = ev.target.dataset.k, v = ev.target.value;
+  if (k === 'locale') f.locale = v || null; else f[k] = v;
+  if (k === 'category' && v === 'money') f.action = 'numbers', tr.querySelector('[data-k=action]').value = 'numbers';
+  if (k === 'category' && v !== 'money' && f.action === 'numbers') f.action = 'fake', tr.querySelector('[data-k=action]').value = 'fake';
+  tr.className = f.action === 'keep' ? 'keep' : '';
+  await refreshPreview(f, tr);
+}
+
+async function refreshPreview(f, tr) {
+  f.previews = await invoke('preview_values', { values: f.samples, action: f.action, category: f.category, locale: f.locale || null,
+    minPct: +$('minPct').value, maxPct: +$('maxPct').value });
+  tr.querySelector('.pv').innerHTML = previewHtml(f);
+}
+
+['minPct','maxPct'].forEach(id => $(id).onchange = () => document.querySelectorAll('#fields tr').forEach(tr => {
+  const f = analysis.fields[+tr.dataset.i]; if (f.action === 'numbers') refreshPreview(f, tr);
+}));
+
+$('btnOpen').onclick = async () => { const p = await pickFile(); if (p) load(p); };
+$('btnOther').onclick = () => { $('work').classList.add('hidden'); $('bar').classList.add('hidden'); $('pick').classList.remove('hidden'); };
+$('usePy').onchange = () => path && load(path);
+
+$('btnRun').onclick = async () => {
+  $('btnRun').disabled = true; $('result').className = 'mut'; $('result').textContent = 'Gerando…';
+  try {
+    const r = await invoke('run_file', { path, config: {
+      fields: analysis.fields.map(f => ({ key:f.key, action:f.action, category:f.category, locale:f.locale || null })),
+      min_pct: +$('minPct').value, max_pct: +$('maxPct').value, use_python: $('usePy').checked } });
+    $('result').className = 'okmsg';
+    $('result').textContent = `Pronto: ${r.cells_changed} valores trocados em ${r.fields_changed} campos. Salvo em ${r.output}`;
+  } catch (e) { $('result').className = 'err'; $('result').textContent = String(e); }
+  $('btnRun').disabled = false;
+};
+
+(async () => {
+  try {
+    const s = await invoke('python_status');
+    $('pyMsg').textContent = s.message; $('usePy').disabled = !s.ok;
+  } catch { $('pyMsg').textContent = 'indisponível'; $('usePy').disabled = true; }
+})();
+
+// ---- modo demonstração (só quando aberto fora do app, para testar o layout)
+async function mockInvoke(cmd, a) {
+  if (cmd === 'python_status') return { ok:true, message:'ok: spaCy (pt_core_news_sm) + Presidio' };
+  if (cmd === 'preview_values') return a.values.map(v => v.replace(/\d/g, d => (+d+3)%10));
+  if (cmd === 'run_file') return { output:'/exemplo/clientes.anonimizado.csv', cells_changed:42, fields_changed:5, seed:1 };
+  const fs = [
+    ['nome','name','fake',null,['Maria Silva','João Souza'],['Rafael Teixeira','Lucas Campos'],'nome da coluna sugere Nome'],
+    ['cpf','cpf','fake',null,['123.456.789-09','111.444.777-35'],['388.357.344-28','041.260.767-00'],'2 de 2 valores parecem CPF'],
+    ['saldo','money','numbers','Br',['R$ 1.234,56','-R$ 758,54'],['R$ 1.245,27','-R$ 735,18'],'nome da coluna sugere valor (decimal com vírgula)'],
+    ['limite','money','numbers','Us',['1,200.50','-20.10'],['1,183.40','-19.63'],'valores numéricos com decimais/moeda (decimal com ponto)'],
+    ['id','other','keep',null,['1','2'],['1','2'],'sem indício de dado sensível'],
+  ];
+  return { kind:'csv', path:a.path, rows:2, fields: fs.map(([n,c,ac,l,s,p,r]) => ({ key:n, sheet:null, name:n, category:c, action:ac, reason:r, locale:l, count:2, samples:s, previews:p })) };
+}
+</script>
+</body>
+</html>
